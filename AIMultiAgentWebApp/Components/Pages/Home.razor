@@ -1,0 +1,172 @@
+﻿@page "/"
+@using AIMultiAgentWebApp.Models
+@using AIMultiAgentWebApp.Services
+@using MudBlazor
+@using Microsoft.AspNetCore.Components.Web
+
+<MudPaper Class="mx-auto d-flex flex-column"
+          MaxWidth="700px"
+          Elevation="2"
+          Style="height:90vh; position:relative;">
+
+    <!-- Header -->
+    <MudText Typo="Typo.subtitle1" Class="pa-2 mb-2" Style="color:gray;">
+        Bem-vindo ao Multi-Agent AI Chat! 🤖
+    </MudText>
+
+    <!-- Chat history -->
+    <div @ref="chatContainer"
+         style="flex:1; overflow-y:auto; padding:16px; padding-bottom:90px;">
+        @foreach (var msg in chatHistory)
+        {
+            <MudPaper Class="pa-2 mb-2"
+                      Elevation="1"
+                      Style="@GetMessageStyle(msg.IsUser)">
+                <MudText>@msg.Text</MudText>
+            </MudPaper>
+        }
+    </div>
+
+    <!-- Input fixo no rodapé -->
+    <div style="position:absolute; bottom:0; width:100%; padding:12px; background:white; border-top:1px solid #ddd;">
+        <div style="display:flex; align-items:center; gap:8px;">
+
+            <input @bind="input"
+                   placeholder="Digite sua mensagem..."
+                   style="
+                   flex:1;
+                   padding:12px 16px;
+                   border-radius:24px;
+                   border:1px solid #ccc;
+                   outline:none;
+                   font-size:14px;
+                   background-color:white;
+               "
+                   @onkeyup="HandleKeyPress" />
+
+            <!-- Botão circular -->
+            <MudIconButton OnClick="@SendMessage"
+                           Style="@GetSendButtonStyle()">
+                @if (isProcessing)
+                {
+                    <MudProgressCircular Color="Color.Inherit"
+                                         Size="Size.Medium"
+                                         Indeterminate="true" />
+                }
+                else
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.ArrowUpward" />
+                }
+            </MudIconButton>
+
+        </div>
+    </div>
+</MudPaper>
+
+<style>
+    .rounded-input.mud-input-root.mud-input-root-outlined {
+        border-radius: 24px !important; /* cantos arredondados */
+        border: 1px solid #ccc !important; /* borda clara */
+        background-color: #fff !important; /* fundo branco */
+    }
+
+        .rounded-input.mud-input-root.mud-input-root-outlined input {
+            border-radius: 24px !important; /* arredonda o input interno */
+            padding: 10px 16px !important; /* espaço interno */
+            background-color: #fff !important; /* fundo branco */
+        }
+</style>
+
+@code {
+    private string input;
+    private bool isProcessing = false;
+    private ElementReference chatContainer;
+
+    private List<ChatMessage> chatHistory = new();
+
+    [Inject] OrchestratorService Orchestrator { get; set; }
+    [Inject] IJSRuntime JS { get; set; }
+
+    private string GetMessageStyle(bool isUser)
+    {
+        return $"max-width:80%; padding:8px 12px; border-radius:12px; " +
+               (isUser
+                   ? "margin-left:auto;background-color:#e3f2fd;"
+                   : "margin-right:auto;background-color:#f1f1f1;");
+    }
+
+    private string GetSendButtonStyle()
+    {
+        bool canSend = !isProcessing && !string.IsNullOrWhiteSpace(input);
+
+        return $"background:black; color:white; border-radius:50%; width:48px; height:48px; opacity:{(canSend ? "1" : "0.4")}; cursor:{(canSend ? "pointer" : "default")};";
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey && !isProcessing)
+        {
+            await SendMessage();
+        }
+    }
+
+    private async Task SendMessage()
+    {
+        if (isProcessing || string.IsNullOrWhiteSpace(input))
+            return;
+
+        chatHistory.Add(new ChatMessage { Text = input, IsUser = true });
+
+        var currentInput = input;
+        input = string.Empty;
+        isProcessing = true;
+        StateHasChanged();
+
+        try
+        {
+            // 🔹 Agora retorna TEXTO humanizado (não JSON)
+            var responseText = await Orchestrator.ExecuteAsync(currentInput);
+
+            if (string.IsNullOrWhiteSpace(responseText))
+                responseText = "Nenhum resultado encontrado.";
+
+            chatHistory.Add(new ChatMessage
+            {
+                Text = responseText,
+                IsUser = false
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            chatHistory.Add(new ChatMessage
+            {
+                Text = "Processamento cancelado ou timeout.",
+                IsUser = false
+            });
+        }
+        catch (Exception ex)
+        {
+            chatHistory.Add(new ChatMessage
+            {
+                Text = $"Erro: {ex.Message}",
+                IsUser = false
+            });
+        }
+        finally
+        {
+            isProcessing = false;
+            await ScrollToBottom();
+        }
+    }
+
+    private async Task ScrollToBottom()
+    {
+        await JS.InvokeVoidAsync("blazorScrollToBottom", chatContainer);
+    }
+
+    private class ChatMessage
+    {
+        public string Text { get; set; }
+        public bool IsUser { get; set; }
+    }
+}
