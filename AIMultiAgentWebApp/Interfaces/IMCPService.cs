@@ -2,6 +2,6 @@
 {
     public interface IMCPService
     {
-        Task<(bool exists, string serviceName, string schedule)> CheckServiceAsync(string userInput);
+        Task<(bool exists, string name, string schedule)> CheckServiceAsync(string serviceName);
     }
 }

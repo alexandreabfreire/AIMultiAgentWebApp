@@ -1,62 +1,80 @@
 ﻿# Multi-Agent AI Orchestrator
 
-High-impact AI architecture portfolio project demonstrating multi-agent orchestration using **Blazor Web App**, **Microsoft Agents**, and **Model Context Protocol (MCP)**.
+High-impact AI architecture portfolio project demonstrating advanced AI orchestration using **Blazor Web App**, **Microsoft Semantic Kernel**, and **Model Context Protocol (MCP)**.
 
-This project showcases an advanced orchestration pattern composed of three specialized AI agents working collaboratively to interpret user queries and retrieve structured information about hotel services. It is designed as a demonstrative solution to highlight modern enterprise-grade AI architecture and the developer's expertise across multiple cutting-edge technologies.
+This project showcases a modern AI-driven architecture that combines **semantic search (embeddings)**, **contextual memory**, and **LLM-based response generation** to provide intelligent, context-aware answers about hotel services.
 
 ---
 
 ## Overview
 
-The system enables users to query whether a specific service exists within a hotel. The response is enriched with:
+The system enables users to query hotel services in natural language, such as:
+
+> "Tem spa?"  
+> "Qual o horário?"  
+> "Quero restaurante"
+
+The response is enriched with:
 
 - Service name  
 - Availability schedule  
-- Service description  
+- Contextual explanation  
 
-The **Model Context Protocol (MCP)** is responsible for querying internal data sources to verify the existence of the requested service, ensuring accurate and context-aware responses.
+The system uses:
 
-The project adopts a **hybrid LLM strategy**:
-- **Ollama** is used during development for local execution and rapid iteration  
-- **OpenAI** is used in production to ensure scalability, performance, and access to state-of-the-art models  
+- **Embeddings** to semantically match user intent with available services  
+- **Memory (chat history)** to maintain conversational context  
+- **MCP (Model Context Protocol)** to validate and retrieve structured service data  
+- **LLM** to generate natural, user-friendly responses  
 
 ---
 
 ## Architecture
 
-The solution is built around a **multi-agent orchestration model**, composed of:
+The solution evolved from a traditional multi-agent pipeline to a more efficient **AI orchestration architecture combining semantic search and conversational memory**.
 
-- **AnalyzerAgent**  
-  Responsible for interpreting user intent and extracting the requested service.
-
-- **NormalizerAgent**  
-  Normalizes and structures intermediate data, preparing it for consistent downstream processing.
-
-- **ResponseAgent**  
-  Composes the final structured response including service name, availability, and description.
+### Core Components
 
 - **Orchestrator Service**  
-  Coordinates agent execution, manages context flow, and ensures deterministic interaction between agents.
+  Central coordinator responsible for managing the full AI flow, including embeddings, memory, MCP lookup, and response generation.
+
+- **Embedding Service**  
+  Performs semantic search using vector similarity to identify the most relevant hotel service based on user input.
+
+- **Embedding Provider**  
+  Abstraction for embedding generation:
+  - Ollama (`embeddinggemma`) for development  
+  - OpenAI (`text-embedding-3-small`) ready for production  
+
+- **Memory Service**  
+  Maintains conversation history, enabling contextual and multi-turn interactions.
+
+- **Contextualizer Agent**  
+  Generates a short explanation of the selected service.
+
+- **Response Generator Agent**  
+  Produces the final natural language response using structured data + conversation context.
 
 - **MCP (Model Context Protocol)**  
-  Queries proprietary/internal data sources to validate the existence of the requested hotel service.
+  Responsible for querying internal data sources and validating service availability.
 
 - **Blazor Web App UI**  
-  Provides an interactive frontend for user interaction and structured visualization of responses.
+  Provides an interactive interface for user queries and response visualization.
 
 ---
 
 ## Key Features
 
-- Multi-agent orchestration using Microsoft Agents  
-- Integration with Model Context Protocol (MCP) for internal data querying  
-- Context-aware service validation  
-- Hybrid LLM strategy (Ollama for development, OpenAI for production)  
-- Prompt-as-code strategy for agent definition  
-- Structured response generation (service name, hours, description)  
-- Modular and extensible architecture  
+- Semantic search using **embeddings (vector similarity)**  
+- Conversational memory for **context-aware responses**  
+- Hybrid AI architecture (symbolic + neural)  
+- Reduced LLM calls for improved performance  
+- Modular and extensible design  
+- Prompt-as-code using `.md` files  
+- Context-aware multi-turn conversations  
 - Real-time interaction via Blazor Web App  
-- **Integration tests implemented using MSTest and Moq** to ensure reliable orchestration and agent interaction
+- Integration tests using **MSTest + Moq**  
+- Clean separation of concerns (Orchestrator, Agents, Providers)
 
 ---
 
@@ -64,18 +82,38 @@ The solution is built around a **multi-agent orchestration model**, composed of:
 
 - .NET 8 / C#  
 - Blazor Web App  
-- Microsoft Agents SDK  
+- Microsoft Semantic Kernel  
 - Model Context Protocol (MCP)  
-- Ollama (local development)  
-- OpenAI API (production)  
-- Large Language Models (LLMs)  
-- MSTest + Moq for automated integration testing
+- Ollama (local AI runtime)  
+- OpenAI API (production-ready)  
+- Vector embeddings (semantic search)  
+- MSTest + Moq  
+
+---
+
+## AI Models Used
+
+### 🔹 Ollama (Development)
+
+- `phi3` → lightweight LLM for fast local inference  
+- `embeddinggemma` → embedding model for semantic search  
+
+### 🔹 OpenAI (Production)
+
+- `gpt-4.1-mini` → chat completion  
 
 ---
 
 ## Flow
 
-User Input → AnalyzerAgent → MCP (data lookup) → NormalizerAgent → ResponseAgent → Structured Output → UI Rendering
+User Input  
+→ Memory (retrieve history)  
+→ Embedding Service (semantic match)  
+→ MCP (validate service + get data)  
+→ Contextualizer Agent (generate explanation)  
+→ Response Generator Agent (LLM with memory)  
+→ Response  
+→ Memory update  
 
 ---
 
@@ -84,13 +122,19 @@ User Input → AnalyzerAgent → MCP (data lookup) → NormalizerAgent → Respo
 ```mermaid
 flowchart TD
     User -->|Input| WebApp[Blazor Web App]
-    WebApp -->|Call| Orchestrator[OrchestratorService]
+    WebApp -->|Call| Orchestrator[Orchestrator Service]
 
-    Orchestrator --> Analyzer[AnalyzerAgent]
-    Analyzer -->|Extract Service| MCP[Model Context Protocol]
+    Orchestrator --> Memory[Memory Service]
+    Memory -->|History| Orchestrator
 
-    MCP -->|Service Data| Normalizer[NormalizerAgent]
-    Normalizer -->|Normalized Data| Response[ResponseAgent]
+    Orchestrator --> Embedding[Embedding Service]
+    Embedding -->|Best Match| MCP[Model Context Protocol]
 
-    Response -->|Structured Output| WebApp
-    WebApp -->|Render| UI[Service Details UI]
+    MCP -->|Service Data| Context[Contextualizer Agent]
+    Context -->|Explanation| Orchestrator
+
+    Orchestrator --> Response[Response Generator Agent]
+    Memory -->|Conversation Context| Response
+
+    Response -->|Final Answer| WebApp
+    WebApp -->|Render| UI[Chat UI]

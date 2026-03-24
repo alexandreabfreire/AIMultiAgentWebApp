@@ -1,4 +1,7 @@
-﻿namespace AIMultiAgentWebApp.Agents
+﻿using AIMultiAgentWebApp.Interfaces;
+using System.Text;
+
+namespace AIMultiAgentWebApp.Agents
 {
 
     namespace AIMultiAgentWebApp.Services
@@ -25,7 +28,7 @@
                 if (!File.Exists(filePath))
                     throw new FileNotFoundException($"Agent file not found: {filePath}");
 
-                return File.ReadAllText(filePath);
+                return File.ReadAllText(filePath, Encoding.UTF8);
             }
         }
     }

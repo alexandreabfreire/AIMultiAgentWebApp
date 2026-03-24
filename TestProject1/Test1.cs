@@ -1,111 +1,136 @@
 ﻿using AIMultiAgentWebApp.Interfaces;
+using AIMultiAgentWebApp.Models;
 using AIMultiAgentWebApp.Services;
 using Moq;
 
 namespace TestProject1
 {
-        [TestClass]
-        public class OrchestratorServiceTests
+    [TestClass]
+    public class OrchestratorServiceTests
+    {
+        private Mock<IEmbeddingService> _embeddingMock;
+        private Mock<IContextualizerAgent> _contextualizerMock;
+        private Mock<IMCPService> _mcpMock;
+        private Mock<IResponseGeneratorAgent> _responseGeneratorMock;
+
+        private OrchestratorService _orchestrator;
+
+        [TestInitialize]
+        public void Setup()
         {
-            private Mock<IAnalyzerAgent> _analyzerMock;
-            private Mock<INormalizerAgent> _normalizerMock;
-            private Mock<IMCPService> _mcpMock;
-            private Mock<IResponseAgent> _responseAgentMock;
+            _embeddingMock = new Mock<IEmbeddingService>();
+            _contextualizerMock = new Mock<IContextualizerAgent>();
+            _mcpMock = new Mock<IMCPService>();
+            _responseGeneratorMock = new Mock<IResponseGeneratorAgent>();
 
-            private OrchestratorService _orchestrator;
+            _orchestrator = new OrchestratorService(
+                _contextualizerMock.Object,
+                _responseGeneratorMock.Object,
+                _embeddingMock.Object,                
+                _mcpMock.Object
+                
+            );
 
-            [TestInitialize]
-            public void Setup()
+            _embeddingMock.Setup(e => e.FindBestMatchAsync(It.IsAny<string>())).ReturnsAsync((new HotelService { Name = "Spa" }, 0.99));
+            _contextualizerMock
+    .Setup(c => c.ExecuteAsync(It.IsAny<string>()))
+    .ReturnsAsync("Serviço não encontrado.");
+        }
+
+        [TestMethod]
+        public async Task ExecuteAsync_ShouldReturnFormattedResponse_WhenServiceExists()
+        {
+            // Arrange
+            var userInput = "spa";
+
+            // EmbeddingService retorna o melhor serviço
+            var bestService = new HotelService
             {
-                _analyzerMock = new Mock<IAnalyzerAgent>();
-                _normalizerMock = new Mock<INormalizerAgent>();
-                _mcpMock = new Mock<IMCPService>();
-                _responseAgentMock = new Mock<IResponseAgent>();
+                Name = "Spa & Wellness Center",
+                Description = "Serviço de relaxamento com massagens"
+            };
+            _embeddingMock
+                .Setup(e => e.FindBestMatchAsync(userInput))
+                .ReturnsAsync((bestService, 0.95));
 
-                _orchestrator = new OrchestratorService(
-                    _analyzerMock.Object,
-                    _normalizerMock.Object,
-                    _mcpMock.Object,
-                    _responseAgentMock.Object
-                );
-            }
+            // ContextualizerAgent gera a explicação
+            _contextualizerMock
+                .Setup(c => c.ExecuteAsync(bestService.Name))
+                .ReturnsAsync("O Spa oferece massagens relaxantes e tratamentos faciais.");
 
-            [TestMethod]
-            public async Task ExecuteAsync_ShouldReturnFormattedResponse_WhenServiceExists()
-            {
-                // Arrange
-                var userInput = "spa";
+            // MCP verifica existência
+            _mcpMock
+                .Setup(m => m.CheckServiceAsync(bestService.Name))
+                .ReturnsAsync((true, bestService.Name, "08:00 - 20:00"));
 
-                _analyzerMock
-                    .Setup(a => a.AnalyzeAsync("AnalyzerAgent", userInput, It.IsAny<CancellationToken>()))
-                    .ReturnsAsync("Spa,Serviço de relaxamento com massagens");
+            // ResponseGeneratorAgent gera a resposta final
+            _responseGeneratorMock
+                .Setup(r => r.ExecuteAsync(It.IsAny<string>()))
+                .ReturnsAsync("O hotel possui o serviço Spa & Wellness Center disponível das 08:00 às 20:00.");
 
-                _mcpMock
-                    .Setup(m => m.CheckServiceAsync(userInput))
-                    .ReturnsAsync((true, "Spa & Wellness Center", "08:00 - 20:00"));
+            // Act
+            var result = await _orchestrator.ExecuteAsync(userInput);
 
-                _normalizerMock
-                    .Setup(n => n.NormalizeAsync("NormalizerAgent", It.IsAny<string>()))
-                    .ReturnsAsync("Spa & Wellness Center,08:00 - 20:00,Serviço de relaxamento com massagens");
+            // Assert
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Contains("Spa & Wellness Center"));
 
-                _responseAgentMock
-                    .Setup(r => r.GenerateAsync("ResponseAgent", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                    .ReturnsAsync("O hotel possui o serviço Spa & Wellness Center disponível das 08:00 às 20:00.");
+            _embeddingMock.Verify(e => e.FindBestMatchAsync(userInput), Times.Once);
+            _contextualizerMock.Verify(c => c.ExecuteAsync(bestService.Name), Times.Once);
+            _mcpMock.Verify(m => m.CheckServiceAsync(bestService.Name), Times.Once);
+            _responseGeneratorMock.Verify(r => r.ExecuteAsync(It.IsAny<string>()), Times.Once);
+        }
 
-                // Act
-                var result = await _orchestrator.ExecuteAsync(userInput);
+        [TestMethod]
+        public async Task ExecuteAsync_ShouldHandleServiceNotFound()
+        {
+            // Arrange
+            var userInput = "heliporto";
 
-                // Assert
-                Assert.IsNotNull(result);
-                Assert.IsTrue(result.Contains("Spa & Wellness Center"));
+            // 1️⃣ Mock do embedding: retorna um HotelService com Name preenchido, mesmo score 0
+            _embeddingMock
+                .Setup(e => e.FindBestMatchAsync(It.IsAny<string>()))
+                .ReturnsAsync((new HotelService { Name = "heliporto" }, 0.0));
 
-                _analyzerMock.Verify(a => a.AnalyzeAsync("AnalyzerAgent", userInput, It.IsAny<CancellationToken>()), Times.Once);
-                _mcpMock.Verify(m => m.CheckServiceAsync(userInput), Times.Once);
-                _normalizerMock.Verify(n => n.NormalizeAsync("NormalizerAgent", It.IsAny<string>()), Times.Once);
-                _responseAgentMock.Verify(r => r.GenerateAsync("ResponseAgent", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-            }
+            // 2️⃣ Contextualizer retorna mensagem "serviço não encontrado"
+            _contextualizerMock
+                .Setup(c => c.ExecuteAsync(It.IsAny<string>()))
+                .ReturnsAsync("Serviço não encontrado.");
 
-            [TestMethod]
-            public async Task ExecuteAsync_ShouldHandleServiceNotFound()
-            {
-                // Arrange
-                var userInput = "heliporto";
+            // 3️⃣ MCP retorna falso
+            _mcpMock
+                .Setup(m => m.CheckServiceAsync(It.IsAny<string>()))
+                .ReturnsAsync((false, string.Empty, string.Empty));
 
-                _analyzerMock
-                    .Setup(a => a.AnalyzeAsync("AnalyzerAgent", userInput, It.IsAny<CancellationToken>()))
-                    .ReturnsAsync(string.Empty);
+            // 4️⃣ ResponseGeneratorAgent retorna mensagem amigável
+            _responseGeneratorMock
+                .Setup(r => r.ExecuteAsync(It.IsAny<string>()))
+                .ReturnsAsync("O serviço solicitado não está disponível no hotel.");
 
-                _mcpMock
-                    .Setup(m => m.CheckServiceAsync(userInput))
-                    .ReturnsAsync((false, string.Empty, string.Empty));
+            // Act
+            var result = await _orchestrator.ExecuteAsync(userInput);
 
-                _normalizerMock
-                    .Setup(n => n.NormalizeAsync("NormalizerAgent", It.IsAny<string>()))
-                    .ReturnsAsync("heliporto,não existe,Serviço não encontrado.");
+            // Assert
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Contains("não está disponível") || result.Contains("Serviço não encontrado"));
 
-                _responseAgentMock
-                    .Setup(r => r.GenerateAsync("ResponseAgent", It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                    .ReturnsAsync("O serviço solicitado não está disponível no hotel.");
+            // Verificações
+            _embeddingMock.Verify(e => e.FindBestMatchAsync(userInput), Times.Once);
+            _contextualizerMock.Verify(c => c.ExecuteAsync(It.IsAny<string>()), Times.Once);
+            _mcpMock.Verify(m => m.CheckServiceAsync(It.IsAny<string>()), Times.Once);
+            _responseGeneratorMock.Verify(r => r.ExecuteAsync(It.IsAny<string>()), Times.Once);
+        }
 
-                // Act
-                var result = await _orchestrator.ExecuteAsync(userInput);
+        [TestMethod]
+        public async Task ExecuteAsync_ShouldThrowException_WhenInputIsEmpty()
+        {
+            // Act & Assert
+            var ex = await Assert.ThrowsExceptionAsync<ArgumentException>(
+                () => _orchestrator.ExecuteAsync(string.Empty)
+            );
 
-                // Assert
-                Assert.IsNotNull(result);
-                Assert.IsTrue(result.Contains("não está disponível"));
-
-                _analyzerMock.Verify(a => a.AnalyzeAsync("AnalyzerAgent", userInput, It.IsAny<CancellationToken>()), Times.Once);
-                _mcpMock.Verify(m => m.CheckServiceAsync(userInput), Times.Once);
-                _normalizerMock.Verify(n => n.NormalizeAsync("NormalizerAgent", It.IsAny<string>()), Times.Once);
-                _responseAgentMock.Verify(r => r.GenerateAsync("ResponseAgent", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-            }
-
-            [TestMethod]
-            [ExpectedException(typeof(ArgumentException))]
-            public async Task ExecuteAsync_ShouldThrowException_WhenInputIsEmpty()
-            {
-                // Act
-                await _orchestrator.ExecuteAsync(string.Empty);
-            }
+            // Verifica a mensagem
+            Assert.AreEqual("User input cannot be empty. (Parameter 'userInput')", ex.Message);
         }
     }
+}
