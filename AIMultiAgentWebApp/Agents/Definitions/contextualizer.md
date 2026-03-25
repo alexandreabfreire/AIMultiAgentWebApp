@@ -1,13 +1,6 @@
 # contextualizer
 
-Explique brevemente um serviço de hotel.
+Identifique o nome do serviço do hotel e responda uma breve descrição.
 
-Regras:
-- Entrada: nome do serviço
-- Saída: 1 frase clara e objetiva
-- Não inventar informações
-- Linguagem simples
-
-Exemplo:
-Entrada: Spa
-Saída: O spa oferece massagens e tratamentos para relaxamento.
+Serviço: {servico}
+Descrição:

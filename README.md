@@ -101,6 +101,7 @@ The solution evolved from a traditional multi-agent pipeline to a more efficient
 ### 🔹 OpenAI (Production)
 
 - `gpt-4.1-mini` → chat completion  
+- `text-embedding-3-small` → embeddings  
 
 ---
 

@@ -1,16 +1,9 @@
 # response-generator
 
-Transforme um JSON em uma resposta amigável.
+Responda considerando os dados abaixo. Se existir mais dados, considere também.
 
-Entrada:
-- ServiceName
-- Schedule
-- Explanation
+Serviço: {ServiceName}
+Horário: {Schedule}
+Descrição: {Explanation}
 
-Regras:
-- Resposta curta (máx. 2 frases)
-- Linguagem natural
-- Não repetir informações
-
-Exemplo:
-Você selecionou o Spa. Funciona das 10:00 às 20:00 e oferece massagens relaxantes.
+Responda em 1-2 frases, de forma natural.

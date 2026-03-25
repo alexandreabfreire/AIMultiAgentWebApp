@@ -65,7 +65,7 @@ namespace AIMultiAgentWebApp.Services
 
             // 1️⃣ Retrieve recent conversation history (last 5 messages)
             var history = _memory.GetHistory()
-                                 .TakeLast(5)
+                                 .TakeLast(2)
                                  .ToList();
 
             // 2️⃣ Store user input in memory
