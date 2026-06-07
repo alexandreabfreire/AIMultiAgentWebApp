@@ -12,20 +12,28 @@ namespace AIMultiAgentWebApp.Services
     {
         private readonly IChatCompletionService _chatService;
         private readonly IAgentFactory _agentFactory;
+        private readonly string _model;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="OpenAILLMService"/> class.
         /// </summary>
         /// <param name="kernel">The Semantic Kernel instance used to access the chat completion service.</param>
         /// <param name="agentFactory">The factory used to create agent-specific instructions.</param>
+        /// <param name="config">The configuration object to retrieve OpenAI settings.</param>
         /// <exception cref="ArgumentNullException">
         /// Thrown if <paramref name="kernel"/> or <paramref name="agentFactory"/> is null.
         /// </exception>
-        public OpenAILLMService(Kernel kernel, IAgentFactory agentFactory)
+        private readonly IConfiguration _config;
+
+        public OpenAILLMService(Kernel kernel, IAgentFactory agentFactory, IConfiguration config)
         {
             if (kernel == null) throw new ArgumentNullException(nameof(kernel));
+
             _chatService = kernel.GetRequiredService<IChatCompletionService>();
             _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
+
+            _config = config;
+            _model = _config["OpenAI:Model"]!;
         }
 
         /// <summary>

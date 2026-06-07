@@ -1,80 +1,78 @@
 ﻿# Multi-Agent AI Orchestrator
 
-High-impact AI architecture portfolio project demonstrating advanced AI orchestration using **Blazor Web App**, **Microsoft Semantic Kernel**, and **Model Context Protocol (MCP)**.
+High-impact AI architecture portfolio project demonstrating advanced AI orchestration using **Blazor Web App**, **Microsoft Semantic Kernel**, and **Retrieval-Augmented Generation (RAG)**.
 
-This project showcases a modern AI-driven architecture that combines **semantic search (embeddings)**, **contextual memory**, and **LLM-based response generation** to provide intelligent, context-aware answers about hotel services.
+This project showcases a modern AI-driven architecture combining **semantic search (embeddings)**, **vector database retrieval**, **conversational memory**, and **LLM-based response generation** to provide intelligent answers about hotel services.
 
 ---
 
 ## Overview
 
-The system enables users to query hotel services in natural language, such as:
+The system allows users to query hotel services in natural language, such as:
 
 > "Tem spa?"  
-> "Qual o horário?"  
-> "Quero restaurante"
+> "Qual o horário da piscina?"  
+> "Quais dias o restaurante abre?"
 
-The response is enriched with:
+The response is generated using:
 
-- Service name  
-- Availability schedule  
-- Contextual explanation  
-
-The system uses:
-
-- **Embeddings** to semantically match user intent with available services  
-- **Memory (chat history)** to maintain conversational context  
-- **MCP (Model Context Protocol)** to validate and retrieve structured service data  
-- **LLM** to generate natural, user-friendly responses  
+- **RAG (Retrieval-Augmented Generation)** for knowledge retrieval  
+- **Embeddings** to semantically match user intent  
+- **Vector Store** to store and retrieve knowledge chunks  
+- **Memory (chat history)** for conversational context  
+- **LLM** to generate natural language responses  
 
 ---
 
 ## Architecture
 
-The solution evolved from a traditional multi-agent pipeline to a more efficient **AI orchestration architecture combining semantic search and conversational memory**.
+The system follows a **RAG-based multi-agent architecture** with clear separation of concerns.
 
 ### Core Components
 
 - **Orchestrator Service**  
-  Central coordinator responsible for managing the full AI flow, including embeddings, memory, MCP lookup, and response generation.
+  Central coordinator responsible for managing the full flow: memory → retrieval → LLM generation.
 
-- **Embedding Service**  
-  Performs semantic search using vector similarity to identify the most relevant hotel service based on user input.
+- **RagIndexer**  
+  Converts hotel service documents into embeddings and stores them in the vector database.
+
+- **RagRetrieverAgent**  
+  Performs semantic search over the vector store to retrieve relevant knowledge chunks.
+
+- **Vector Store**  
+  Stores embeddings of hotel service documents and supports similarity search.
 
 - **Embedding Provider**  
-  Abstraction for embedding generation:
+  Abstraction for generating embeddings:
   - Ollama (`embeddinggemma`) for development  
-  - OpenAI (`text-embedding-3-small`) ready for production  
+  - OpenAI (`text-embedding-3-small`) for production  
 
 - **Memory Service**  
-  Maintains conversation history, enabling contextual and multi-turn interactions.
-
-- **Contextualizer Agent**  
-  Generates a short explanation of the selected service.
+  Maintains conversation history for multi-turn interactions.
 
 - **Response Generator Agent**  
-  Produces the final natural language response using structured data + conversation context.
-
-- **MCP (Model Context Protocol)**  
-  Responsible for querying internal data sources and validating service availability.
+  Generates final user response using:
+  - retrieved RAG context  
+  - conversation memory  
+  - system prompt (.md)
 
 - **Blazor Web App UI**  
-  Provides an interactive interface for user queries and response visualization.
+  Provides interactive chat interface.
 
 ---
 
 ## Key Features
 
-- Semantic search using **embeddings (vector similarity)**  
-- Conversational memory for **context-aware responses**  
-- Hybrid AI architecture (symbolic + neural)  
-- Reduced LLM calls for improved performance  
+- Full **RAG (Retrieval-Augmented Generation)** pipeline  
+- Semantic search using embeddings + vector similarity  
+- Conversational memory for context-aware responses  
+- Hybrid AI architecture (retrieval + generative models)  
 - Modular and extensible design  
 - Prompt-as-code using `.md` files  
-- Context-aware multi-turn conversations  
-- Real-time interaction via Blazor Web App  
-- Integration tests using **MSTest + Moq**  
-- Clean separation of concerns (Orchestrator, Agents, Providers)
+- Reduced hallucinations via grounded retrieval  
+- Real-time chat via Blazor Web App  
+- Clean separation: Indexer / Retriever / Generator  
+- Integration tests using MSTest + Moq  
 
 ---
 
@@ -83,10 +81,10 @@ The solution evolved from a traditional multi-agent pipeline to a more efficient
 - .NET 8 / C#  
 - Blazor Web App  
 - Microsoft Semantic Kernel  
-- Model Context Protocol (MCP)  
 - Ollama (local AI runtime)  
 - OpenAI API (production-ready)  
-- Vector embeddings (semantic search)  
+- Vector embeddings  
+- In-memory Vector Store (extensible)  
 - MSTest + Moq  
 
 ---
@@ -95,8 +93,8 @@ The solution evolved from a traditional multi-agent pipeline to a more efficient
 
 ### 🔹 Ollama (Development)
 
-- `phi3` → lightweight LLM for fast local inference  
-- `embeddinggemma` → embedding model for semantic search  
+- `phi3` → local chat model  
+- `embeddinggemma` → embedding generation  
 
 ### 🔹 OpenAI (Production)
 
@@ -105,15 +103,15 @@ The solution evolved from a traditional multi-agent pipeline to a more efficient
 
 ---
 
-## Flow
+## RAG Flow
 
 User Input  
 → Memory (retrieve history)  
-→ Embedding Service (semantic match)  
-→ MCP (validate service + get data)  
-→ Contextualizer Agent (generate explanation)  
-→ Response Generator Agent (LLM with memory)  
-→ Response  
+→ RagRetrieverAgent (vector search)  
+→ Vector Store (similarity search)  
+→ Retrieved Documents (topK chunks)  
+→ Response Generator Agent (LLM)  
+→ Final Answer  
 → Memory update  
 
 ---
@@ -128,14 +126,43 @@ flowchart TD
     Orchestrator --> Memory[Memory Service]
     Memory -->|History| Orchestrator
 
-    Orchestrator --> Embedding[Embedding Service]
-    Embedding -->|Best Match| MCP[Model Context Protocol]
+    Orchestrator --> Retriever[RagRetrieverAgent]
+    Retriever --> VectorStore[Vector Store]
 
-    MCP -->|Service Data| Context[Contextualizer Agent]
-    Context -->|Explanation| Orchestrator
+    VectorStore -->|Top-K Documents| Orchestrator
 
     Orchestrator --> Response[Response Generator Agent]
     Memory -->|Conversation Context| Response
 
     Response -->|Final Answer| WebApp
     WebApp -->|Render| UI[Chat UI]
+
+## Knowledge Base (RAG Documents)
+
+The system is powered by structured documents:
+
+- Spa (horários, serviços)  
+- Restaurante (buffet, horários)  
+- Piscina (disponibilidade)  
+- Academia (funcionamento)  
+
+Each document is:
+
+- chunked (`Content` field)  
+- embedded  
+- stored in vector store  
+- retrieved via semantic similarity  
+
+---
+
+## Design Highlights
+
+- No MCP (Model Context Protocol) dependency  
+- Fully RAG-driven retrieval layer  
+- Stateless retrieval agents  
+- Pluggable embedding providers  
+- Clean separation between:
+
+  - ingestion (Indexer)  
+  - retrieval (Retriever)  
+  - generation (LLM)  

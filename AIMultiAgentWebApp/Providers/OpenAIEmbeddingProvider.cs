@@ -19,10 +19,13 @@ namespace AIMultiAgentWebApp.Providers
         /// </summary>
         /// <param name="http">HttpClient used to communicate with the OpenAI API.</param>
         /// <param name="config">Configuration object to retrieve the OpenAI API key.</param>
+        private readonly string _model;
+
         public OpenAIEmbeddingProvider(HttpClient http, IConfiguration config)
         {
             _http = http;
             _apiKey = config["OpenAI:ApiKey"];
+            _model = config["OpenAI:EmbeddingModel"] ?? "text-embedding-3-small";
         }
 
         /// <summary>
@@ -35,7 +38,7 @@ namespace AIMultiAgentWebApp.Providers
         {
             var request = new
             {
-                model = "text-embedding-3-small",
+                model = _model,
                 input = text
             };
 

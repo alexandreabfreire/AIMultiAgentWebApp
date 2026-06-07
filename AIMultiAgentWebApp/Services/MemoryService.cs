@@ -1,47 +1,36 @@
 ﻿using AIMultiAgentWebApp.Interfaces;
-using AIMultiAgentWebApp.Models;
 
-namespace AIMultiAgentWebApp.Services
+namespace AIMultiAgentWebApp.Services;
+
+/// <summary>
+/// Serviço de memória em tempo de execução para manter histórico da conversa.
+/// Armazena mensagens como tuplas (Role, Content).
+/// </summary>
+public class MemoryService : IMemoryService
 {
+    private readonly List<(string Role, string Content)> _messages = new();
+
     /// <summary>
-    /// Service responsible for maintaining an in-memory chat history.
+    /// Adiciona uma nova mensagem ao histórico da conversa.
     /// </summary>
-    /// <remarks>
-    /// This service stores messages exchanged with the AI, allowing
-    /// context-aware responses by providing historical conversation data.
-    /// Messages are kept in memory only for the lifetime of the service instance.
-    /// </remarks>
-    public class MemoryService : IMemoryService
+    /// <param name="role">Quem enviou a mensagem (user ou assistant).</param>
+    /// <param name="content">Conteúdo da mensagem.</param>
+    public void AddMessage(string role, string content)
     {
-        private readonly List<ChatMessage> _history = new();
+        if (string.IsNullOrWhiteSpace(role))
+            throw new ArgumentException("Role não pode ser vazia.", nameof(role));
 
-        /// <summary>
-        /// Adds a message to the in-memory chat history.
-        /// </summary>
-        /// <param name="role">
-        /// The role of the message sender (e.g., "user" or "assistant").
-        /// </param>
-        /// <param name="content">
-        /// The text content of the message.
-        /// </param>
-        public void AddMessage(string role, string content)
-        {
-            _history.Add(new ChatMessage
-            {
-                Role = role,
-                Content = content
-            });
-        }
+        if (string.IsNullOrWhiteSpace(content))
+            throw new ArgumentException("Content não pode ser vazio.", nameof(content));
 
-        /// <summary>
-        /// Retrieves the full chat history.
-        /// </summary>
-        /// <returns>
-        /// A list of <see cref="ChatMessage"/> containing all messages added so far.
-        /// </returns>
-        public List<ChatMessage> GetHistory()
-        {
-            return _history;
-        }
+        _messages.Add((role, content));
+    }
+
+    /// <summary>
+    /// Retorna todo o histórico da conversa.
+    /// </summary>
+    public IReadOnlyList<(string Role, string Content)> GetHistory()
+    {
+        return _messages.ToList();
     }
 }

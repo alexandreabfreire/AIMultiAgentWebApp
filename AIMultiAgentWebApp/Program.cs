@@ -14,33 +14,35 @@ public class Program
     {
         var builder = WebApplication.CreateBuilder(args);
 
-        // Serviços MudBlazor e Razor Components
+        // =====================================================
+        // UI
+        // =====================================================
         builder.Services.AddMudServices();
         builder.Services.AddRazorComponents()
                         .AddInteractiveServerComponents();
 
-        // Configuração e logging
         builder.Services.AddOptions();
         builder.Services.AddLogging();
 
-        // -----------------------------
-        // 1️⃣ AgentFactory singleton
-        // -----------------------------
+        // =====================================================
+        // AgentFactory (system prompts .md)
+        // =====================================================
         builder.Services.AddSingleton<IAgentFactory>(sp =>
-            new AgentFactory(Path.Combine(builder.Environment.ContentRootPath, @"Agents\Definitions"))
+            new AgentFactory(
+                Path.Combine(builder.Environment.ContentRootPath, @"Agents\Definitions"))
         );
 
-        // -----------------------------
-        // 2️⃣ HttpClient global
-        // -----------------------------
+        // =====================================================
+        // HttpClient
+        // =====================================================
         builder.Services.AddHttpClient();
 
-        // -----------------------------
-        // 3️⃣ Kernel único via DI
-        // -----------------------------
-        builder.Services.AddScoped<Kernel>(sp =>
-        {
 
+        // =====================================================
+        // Kernel (Ollama / OpenAI)
+        // =====================================================
+        builder.Services.AddSingleton<Kernel>(sp =>
+        {
             var kernelBuilder = Kernel.CreateBuilder();
 
             if (builder.Environment.IsDevelopment())
@@ -53,14 +55,16 @@ public class Program
             else
             {
                 var apiKey = builder.Configuration["OpenAI:ApiKey"];
-                if (string.IsNullOrEmpty(apiKey))
+                if (string.IsNullOrWhiteSpace(apiKey))
                     throw new Exception("OpenAI API Key not configured.");
 
                 var httpClient = sp.GetRequiredService<IHttpClientFactory>()
                                    .CreateClient("openai");
 
+                var model = builder.Configuration["OpenAI:Model"];
+
                 kernelBuilder.AddOpenAIChatCompletion(
-                    modelId: "gpt-4.1-mini",
+                    modelId: model!,
                     apiKey: apiKey,
                     httpClient: httpClient
                 );
@@ -69,73 +73,98 @@ public class Program
             return kernelBuilder.Build();
         });
 
-        // -----------------------------
-        // 4️⃣ Lista de serviços do hotel
-        // -----------------------------
-        builder.Services.AddSingleton<List<HotelService>>(sp => new List<HotelService>
+        // =====================================================
+        // BASE DE CONHECIMENTO (RAG DOCUMENTS)
+        // =====================================================
+        builder.Services.AddSingleton<List<HotelServiceDocument>>(sp => new()
         {
-            new HotelService { Name = "Spa", Description = "Serviço de spa e massagem", Hours = "10:00-20:00" },
-            new HotelService { Name = "Restaurante", Description = "Restaurante com buffet variado", Hours = "07:00-22:00" },
-            new HotelService { Name = "Piscina", Description = "Piscina coberta" },
-            new HotelService { Name = "Academia", Description = "Equipamentos de ginástica" }
+            new HotelServiceDocument
+            {
+                Id = "spa",
+                ServiceName = "Spa",
+                Content = "Spa do hotel com massagens relaxantes, terapias e tratamentos estéticos. Funcionamento das 10:00 às 20:00.",
+                Tags = new() { "bem-estar", "relaxamento", "massagem" }
+            },
+
+            new HotelServiceDocument
+            {
+                Id = "restaurante",
+                ServiceName = "Restaurante",
+                Content = "Restaurante com buffet internacional e à la carte. Café da manhã das 07:00 às 10:30. Almoço e jantar até 22:00.",
+                Tags = new() { "alimentação", "buffet", "refeição" }
+            },
+
+            new HotelServiceDocument
+            {
+                Id = "piscina",
+                ServiceName = "Piscina",
+                Content = "Piscina coberta aquecida disponível para hóspedes. Funcionamento das 08:00 às 22:00.",
+                Tags = new() { "lazer", "água", "relaxamento" }
+            },
+
+            new HotelServiceDocument
+            {
+                Id = "academia",
+                ServiceName = "Academia",
+                Content = "Academia equipada com esteiras, pesos e máquinas modernas. Funcionamento 24 horas.",
+                Tags = new() { "fitness", "exercício", "saúde" }
+            }
         });
 
-        // -----------------------------
-        // 5️⃣ EmbeddingProvider (Ollama dev / OpenAI prod)
-        // -----------------------------
+        // =====================================================
+        // EMBEDDINGS PROVIDER
+        // =====================================================
         if (builder.Environment.IsDevelopment())
         {
-            builder.Services.AddHttpClient("ollama", c =>
+            builder.Services.AddHttpClient("ollama-embedding", c =>
             {
                 c.Timeout = TimeSpan.FromMinutes(10);
             });
-            builder.Services.AddScoped<IEmbeddingProvider, OllamaEmbeddingProvider>(sp =>
+
+            builder.Services.AddScoped<IEmbeddingProvider>(sp =>
             {
-                var http = sp.GetRequiredService<HttpClient>();
-                return new OllamaEmbeddingProvider(http, "embeddinggemma"); // <- aqui
+                var factory = sp.GetRequiredService<IHttpClientFactory>();
+                var http = factory.CreateClient("ollama-embedding");
+
+                return new OllamaEmbeddingProvider(http, "embeddinggemma");
             });
         }
         else
         {
-            builder.Services.AddHttpClient<OpenAIEmbeddingProvider>("openai", c =>
+            builder.Services.AddHttpClient("openai-embedding", c =>
             {
                 c.Timeout = TimeSpan.FromMinutes(2);
             });
+
             builder.Services.AddScoped<IEmbeddingProvider>(sp =>
-                sp.GetRequiredService<OpenAIEmbeddingProvider>());
+            {
+                var factory = sp.GetRequiredService<IHttpClientFactory>();
+                var http = factory.CreateClient("openai-embedding");
+
+                return new OpenAIEmbeddingProvider(http, sp.GetRequiredService<IConfiguration>());
+            });
         }
 
-        // -----------------------------
-        // 6️⃣ EmbeddingService
-        // -----------------------------
-        builder.Services.AddScoped<IEmbeddingService>(sp =>
-        {
-            var provider = sp.GetRequiredService<IEmbeddingProvider>();
-            var services = sp.GetRequiredService<List<HotelService>>();
-            var embeddingService = new EmbeddingService(provider, services);
-            _ = embeddingService.InitializeAsync(); // rodando em background
-            return embeddingService;
-        });
+        // =====================================================
+        // CORE RAG SERVICES
+        // =====================================================
+        builder.Services.AddSingleton<IVectorStore, InMemoryVectorStore>();
+        builder.Services.AddScoped<IRagIndexer, RagIndexer>();
+        builder.Services.AddScoped<IRagRetrieverAgent, RagRetrieverAgent>();
 
-        // -----------------------------
-        // 7️⃣ MCPService
-        // -----------------------------
-        builder.Services.AddScoped<IMCPService, MCPService>();
-
-        // -----------------------------
-        // Agentes
-        // -----------------------------
-        builder.Services.AddScoped<IContextualizerAgent, ContextualizerAgent>();
+        // =====================================================
+        // AGENTS
+        // =====================================================
         builder.Services.AddScoped<IResponseGeneratorAgent, ResponseGeneratorAgent>();
 
-        // -----------------------------
-        // Memory
-        // -----------------------------
+        // =====================================================
+        // MEMORY
+        // =====================================================
         builder.Services.AddSingleton<IMemoryService, MemoryService>();
 
-        // -----------------------------
-        // 9LLM Services
-        // -----------------------------
+        // =====================================================
+        // LLM SERVICE (Ollama / OpenAI)
+        // =====================================================
         if (builder.Environment.IsDevelopment())
         {
             builder.Services.AddScoped<ILLMService, OllamaLLMService>();
@@ -145,15 +174,16 @@ public class Program
             builder.Services.AddScoped<ILLMService, OpenAILLMService>();
         }
 
-        // -----------------------------
-        // 🔟 OrchestratorService
-        // -----------------------------
+        // =====================================================
+        // ORCHESTRATOR
+        // =====================================================
         builder.Services.AddScoped<OrchestratorService>();
 
-        // -----------------------------
-        // 6️⃣ Build e pipeline HTTP
-        // -----------------------------
         var app = builder.Build();
+
+        // =====================================================
+        // PIPELINE HTTP
+        // =====================================================
         app.UseRequestLocalization("pt-BR");
 
         if (!app.Environment.IsDevelopment())
@@ -172,6 +202,22 @@ public class Program
 
         app.MapRazorComponents<App>()
            .AddInteractiveServerRenderMode();
+
+        // =====================================================
+        // RAG INDEXATION (STARTUP BOOTSTRAP)
+        // =====================================================
+        using (var scope = app.Services.CreateScope())
+        {
+            var indexer = scope.ServiceProvider.GetRequiredService<IRagIndexer>();
+            var documents = scope.ServiceProvider.GetRequiredService<List<HotelServiceDocument>>();
+
+            foreach (var doc in documents)
+            {
+                indexer.IndexAsync(doc)
+                       .GetAwaiter()
+                       .GetResult();
+            }
+        }
 
         app.Run();
     }

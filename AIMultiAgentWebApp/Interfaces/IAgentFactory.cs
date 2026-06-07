@@ -1,7 +1,6 @@
-﻿namespace AIMultiAgentWebApp.Interfaces
+﻿namespace AIMultiAgentWebApp.Interfaces;
+
+public interface IAgentFactory
 {
-    public interface IAgentFactory
-    {
-        string CreateInstructions(string agentName);
-    }
+    string CreateInstructions(string agentName);
 }

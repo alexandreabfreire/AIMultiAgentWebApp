@@ -1,7 +1,9 @@
-﻿namespace AIMultiAgentWebApp.Interfaces
+﻿using AIMultiAgentWebApp.Models;
+
+public interface IResponseGeneratorAgent
 {
-    public interface IResponseGeneratorAgent
-    {
-        Task<string> ExecuteAsync(string serviceJson);
-    }
+    Task<string> ExecuteAsync(
+        string userInput,
+        IReadOnlyList<HotelServiceDocument> context,
+        IReadOnlyList<(string Role, string Content)> history);
 }
