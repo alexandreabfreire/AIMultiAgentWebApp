@@ -136,6 +136,7 @@ flowchart TD
 
     Response -->|Final Answer| WebApp
     WebApp -->|Render| UI[Chat UI]
+```
 
 ## Knowledge Base (RAG Documents)
 
